@@ -1,0 +1,21 @@
+# Python byte-code caches
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# pytest cache
+.pytest_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Temporary orchestrator working dirs
+/tmp/
+
+# Distribution / packaging
+dist/
+build/
+*.egg-info/
