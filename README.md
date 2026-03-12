@@ -48,12 +48,20 @@ python orchestrator.py --task "Summarise the latest news on quantum computing"
 
 ## Environment Variables
 
-| Variable              | Default              | Description                                      |
-|-----------------------|----------------------|--------------------------------------------------|
-| `OPENAI_API_KEY`      | *(empty)*            | API key for OpenAI-compatible endpoints          |
-| `ORCHESTRATOR_MODEL`  | `gpt-4o-mini`        | Model name sent to the AI API                    |
-| `AGENT_TIMEOUT`       | `60`                 | Seconds before a sub-agent is considered hung    |
-| `AGENT_MAX_RETRIES`   | `2`                  | Number of retry attempts per sub-agent           |
+| Variable                        | Default       | Description                                          |
+|---------------------------------|---------------|------------------------------------------------------|
+| `OPENAI_API_KEY`                | *(empty)*     | API key for OpenAI-compatible endpoints              |
+| `ORCHESTRATOR_PLANNER_MODEL`    | `gpt-4o`      | Model used by the Planner to decompose the task      |
+| `ORCHESTRATOR_AGENT_MODEL`      | `gpt-4o-mini` | Model used by each generated Sub-Agent               |
+| `ORCHESTRATOR_AGGREGATOR_MODEL` | `gpt-4o`      | Model used by the Aggregator to write the final report |
+| `AGENT_TIMEOUT`                 | `60`          | Seconds before a sub-agent is considered hung        |
+| `AGENT_MAX_RETRIES`             | `2`           | Number of retry attempts per sub-agent               |
+
+Use `--show-models` to print the currently active model configuration at any time:
+
+```bash
+python orchestrator.py --show-models
+```
 
 ## Architecture
 

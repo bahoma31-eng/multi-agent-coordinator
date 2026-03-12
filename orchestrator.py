@@ -53,16 +53,37 @@ logger = logging.getLogger("orchestrator")
 # Constants / configuration
 # ---------------------------------------------------------------------------
 OPENAI_API_URL = "https://api.openai.com/v1/chat/completions"
-DEFAULT_MODEL = os.environ.get("ORCHESTRATOR_MODEL", "gpt-4o-mini")
+
+# Each role in the pipeline uses a dedicated model so that cost, capability,
+# and latency can be tuned independently.
+#
+# Role              Env variable                      Default
+# ──────────────    ──────────────────────────────    ──────────────
+# Planner           ORCHESTRATOR_PLANNER_MODEL        gpt-4o
+# Sub-agents        ORCHESTRATOR_AGENT_MODEL          gpt-4o-mini
+# Aggregator        ORCHESTRATOR_AGGREGATOR_MODEL     gpt-4o
+PLANNER_MODEL    = os.environ.get("ORCHESTRATOR_PLANNER_MODEL",    "gpt-4o")
+AGENT_MODEL      = os.environ.get("ORCHESTRATOR_AGENT_MODEL",      "gpt-4o-mini")
+AGGREGATOR_MODEL = os.environ.get("ORCHESTRATOR_AGGREGATOR_MODEL", "gpt-4o")
+
 AGENT_TIMEOUT = int(os.environ.get("AGENT_TIMEOUT", "60"))  # seconds per sub-agent
 MAX_RETRIES = int(os.environ.get("AGENT_MAX_RETRIES", "2"))
+
+
+def get_model_info() -> dict[str, str]:
+    """Return a mapping of role → model name for the current configuration."""
+    return {
+        "planner":    PLANNER_MODEL,
+        "sub-agents": AGENT_MODEL,
+        "aggregator": AGGREGATOR_MODEL,
+    }
 
 
 # ---------------------------------------------------------------------------
 # AI Planner
 # ---------------------------------------------------------------------------
 
-def _call_ai(messages: list[dict], api_key: str | None) -> str:
+def _call_ai(messages: list[dict], api_key: str | None, model: str | None = None) -> str:
     """Call an OpenAI-compatible chat endpoint and return the assistant reply."""
     import urllib.request
     import urllib.error
@@ -71,7 +92,7 @@ def _call_ai(messages: list[dict], api_key: str | None) -> str:
         raise ValueError("No API key provided.")
 
     payload = json.dumps({
-        "model": DEFAULT_MODEL,
+        "model": model or PLANNER_MODEL,
         "messages": messages,
         "temperature": 0.3,
     }).encode()
@@ -143,7 +164,7 @@ def plan_tasks(task: str, api_key: str | None) -> list[dict]:
     ]
 
     try:
-        raw = _call_ai(messages, api_key)
+        raw = _call_ai(messages, api_key, model=PLANNER_MODEL)
         subtasks = json.loads(raw)
         if not isinstance(subtasks, list):
             raise ValueError("Planner did not return a JSON array.")
@@ -165,7 +186,7 @@ SUBAGENT_TEMPLATE = textwrap.dedent("""\
 
     REPORT_PATH = {report_path!r}
     API_KEY     = os.environ.get("OPENAI_API_KEY", "")
-    MODEL       = os.environ.get("ORCHESTRATOR_MODEL", {model!r})
+    MODEL       = os.environ.get("ORCHESTRATOR_AGENT_MODEL", {model!r})
     API_URL     = {api_url!r}
 
     SYSTEM_PROMPT = textwrap.dedent({system_prompt!r})
@@ -222,7 +243,7 @@ def generate_agent_script(
     source = SUBAGENT_TEMPLATE.format(
         name=name,
         report_path=str(report_path),
-        model=DEFAULT_MODEL,
+        model=AGENT_MODEL,
         api_url=OPENAI_API_URL,
         system_prompt=subtask.get("system_prompt", "You are a helpful assistant."),
         task=subtask.get("task", ""),
@@ -329,7 +350,7 @@ def aggregate_reports(subtasks: list[dict], reports: list[dict], api_key: str | 
         {"role": "user", "content": context},
     ]
     try:
-        return _call_ai(messages, api_key)
+        return _call_ai(messages, api_key, model=AGGREGATOR_MODEL)
     except Exception as exc:
         logger.warning("AI aggregator failed (%s) – using plain-text fallback.", exc)
         return aggregate_reports(subtasks, reports, None)
@@ -426,10 +447,28 @@ def main() -> None:
         action="store_true",
         help="Enable debug-level logging.",
     )
+    parser.add_argument(
+        "--show-models",
+        action="store_true",
+        help="Print the AI models currently configured for each agent role and exit.",
+    )
     args = parser.parse_args()
 
     if args.verbose:
         logging.getLogger().setLevel(logging.DEBUG)
+
+    if args.show_models:
+        print("\nConfigured AI models per agent role")
+        print("=" * 40)
+        for role, model in get_model_info().items():
+            print(f"  {role:<12} {model}")
+        print()
+        print("Override via environment variables:")
+        print("  ORCHESTRATOR_PLANNER_MODEL    – model used to decompose the task")
+        print("  ORCHESTRATOR_AGENT_MODEL      – model used by each sub-agent")
+        print("  ORCHESTRATOR_AGGREGATOR_MODEL – model used to synthesize the final report")
+        print()
+        return
 
     if args.task:
         task = args.task.strip()

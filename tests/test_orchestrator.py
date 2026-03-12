@@ -245,3 +245,110 @@ class TestOrchestrate:
                                                             "error": "Boom"}):
             report = orchestrator.orchestrate("A task that always fails")
         assert isinstance(report, str)
+
+
+# ---------------------------------------------------------------------------
+# Model configuration
+# ---------------------------------------------------------------------------
+
+class TestModelConfiguration:
+    def test_get_model_info_returns_all_roles(self):
+        info = orchestrator.get_model_info()
+        assert "planner" in info
+        assert "sub-agents" in info
+        assert "aggregator" in info
+
+    def test_get_model_info_values_are_strings(self):
+        info = orchestrator.get_model_info()
+        for role, model in info.items():
+            assert isinstance(model, str) and model, f"Model for '{role}' must be a non-empty string"
+
+    def test_default_planner_model(self):
+        import importlib, os
+        original = os.environ.pop("ORCHESTRATOR_PLANNER_MODEL", None)
+        try:
+            import orchestrator as orc
+            importlib.reload(orc)
+            assert orc.PLANNER_MODEL == "gpt-4o"
+        finally:
+            if original is not None:
+                os.environ["ORCHESTRATOR_PLANNER_MODEL"] = original
+            importlib.reload(orchestrator)
+
+    def test_default_agent_model(self):
+        import importlib, os
+        original = os.environ.pop("ORCHESTRATOR_AGENT_MODEL", None)
+        try:
+            import orchestrator as orc
+            importlib.reload(orc)
+            assert orc.AGENT_MODEL == "gpt-4o-mini"
+        finally:
+            if original is not None:
+                os.environ["ORCHESTRATOR_AGENT_MODEL"] = original
+            importlib.reload(orchestrator)
+
+    def test_default_aggregator_model(self):
+        import importlib, os
+        original = os.environ.pop("ORCHESTRATOR_AGGREGATOR_MODEL", None)
+        try:
+            import orchestrator as orc
+            importlib.reload(orc)
+            assert orc.AGGREGATOR_MODEL == "gpt-4o"
+        finally:
+            if original is not None:
+                os.environ["ORCHESTRATOR_AGGREGATOR_MODEL"] = original
+            importlib.reload(orchestrator)
+
+    def test_custom_models_via_env(self):
+        import importlib, os
+        os.environ["ORCHESTRATOR_PLANNER_MODEL"]    = "custom-planner"
+        os.environ["ORCHESTRATOR_AGENT_MODEL"]      = "custom-agent"
+        os.environ["ORCHESTRATOR_AGGREGATOR_MODEL"] = "custom-aggregator"
+        try:
+            import orchestrator as orc
+            importlib.reload(orc)
+            assert orc.PLANNER_MODEL    == "custom-planner"
+            assert orc.AGENT_MODEL      == "custom-agent"
+            assert orc.AGGREGATOR_MODEL == "custom-aggregator"
+        finally:
+            for key in ("ORCHESTRATOR_PLANNER_MODEL", "ORCHESTRATOR_AGENT_MODEL",
+                        "ORCHESTRATOR_AGGREGATOR_MODEL"):
+                os.environ.pop(key, None)
+            importlib.reload(orchestrator)
+
+    def test_planner_uses_planner_model(self):
+        """_call_ai must be invoked with the PLANNER_MODEL when planning."""
+        calls: list[dict] = []
+
+        def spy(messages, api_key, model=None):
+            calls.append({"model": model})
+            return json.dumps([make_subtask()])
+
+        with patch("orchestrator._call_ai", side_effect=spy):
+            orchestrator.plan_tasks("task", api_key="fake-key")
+
+        assert calls, "_call_ai was not called"
+        assert calls[0]["model"] == orchestrator.PLANNER_MODEL
+
+    def test_aggregator_uses_aggregator_model(self):
+        """_call_ai must be invoked with the AGGREGATOR_MODEL when aggregating."""
+        calls: list[dict] = []
+
+        def spy(messages, api_key, model=None):
+            calls.append({"model": model})
+            return "Final synthesis"
+
+        subtasks = [make_subtask()]
+        reports  = [{"status": "ok", "agent": "a", "result": "res"}]
+        with patch("orchestrator._call_ai", side_effect=spy):
+            orchestrator.aggregate_reports(subtasks, reports, api_key="fake-key")
+
+        assert calls, "_call_ai was not called"
+        assert calls[0]["model"] == orchestrator.AGGREGATOR_MODEL
+
+    def test_sub_agent_script_contains_agent_model(self, tmp_path):
+        """Generated sub-agent scripts must embed the AGENT_MODEL value."""
+        subtask = make_subtask()
+        script_path, _ = orchestrator.generate_agent_script(subtask, tmp_path)
+        assert orchestrator.AGENT_MODEL in script_path.read_text()
+
