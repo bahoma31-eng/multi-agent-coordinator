@@ -1,8 +1,10 @@
-name: 🤖 Auto Triage Issues
+name: 🤖 Auto Triage Issues & Comments
 
 on:
   issues:
     types: [opened, reopened]
+  issue_comment:
+    types: [created]
 
 permissions:
   issues: write
@@ -11,6 +13,8 @@ permissions:
 jobs:
   triage:
     runs-on: ubuntu-latest
+    # تجاهل تعليقات البوت لتفادي الحلقة اللانهائية
+    if: github.actor != 'github-actions[bot]'
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -23,12 +27,15 @@ jobs:
       - name: Install dependencies
         run: pip install requests
 
-      - name: Triage Issue with Groq AI
+      - name: Run AI Agent
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           REPO: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
           ISSUE_TITLE: ${{ github.event.issue.title }}
           ISSUE_BODY: ${{ github.event.issue.body }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
+          COMMENT_ID: ${{ github.event.comment.id }}
         run: python .github/scripts/triage_issue.py
