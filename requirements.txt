@@ -1,0 +1,11 @@
+# Immortal Orchestrator Agent – Python dependencies
+# All imports are from the Python standard library; no third-party packages
+# are strictly required to run the orchestrator.
+#
+# If you want to use OpenAI's official SDK instead of the raw HTTP calls
+# already built into the script, install it with:
+#
+#   pip install openai
+#
+# The script will continue to work without it; it uses urllib from the
+# standard library for all HTTP communication.
